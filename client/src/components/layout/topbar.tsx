@@ -4,9 +4,10 @@ import type { StatsResponse, RecentActivity } from "@shared/api-types";
 
 interface TopBarProps {
   activeTab: string;
+  onNavigateToMessenger?: (telegramId?: string) => void;
 }
 
-export default function TopBar({ activeTab }: TopBarProps) {
+export default function TopBar({ activeTab, onNavigateToMessenger }: TopBarProps) {
   const [showNotifications, setShowNotifications] = useState(false);
 
   const { data: stats } = useQuery<StatsResponse>({
@@ -69,7 +70,19 @@ export default function TopBar({ activeTab }: TopBarProps) {
                 <div className="max-h-64 overflow-y-auto">
                   {recentActivity && recentActivity.length > 0 ? (
                     recentActivity.slice(0, 5).map((activity: any, index: number) => (
-                      <div key={index} className="p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer" data-testid={`notification-${index}`}>
+                      <div 
+                        key={index} 
+                        className="p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer" 
+                        data-testid={`notification-${index}`}
+                        onClick={() => {
+                          if (activity.type === 'message' && onNavigateToMessenger) {
+                            onNavigateToMessenger(activity.data.telegramId);
+                          } else if (activity.type === 'user_join' && onNavigateToMessenger) {
+                            onNavigateToMessenger(activity.data.telegramId);
+                          }
+                          setShowNotifications(false);
+                        }}
+                      >
                         <div className="flex items-start space-x-3">
                           <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
                             <i className={`fas ${activity.type === 'user_join' ? 'fa-user-plus' : 'fa-message'} text-blue-600 text-sm`}></i>

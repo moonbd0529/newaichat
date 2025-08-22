@@ -108,7 +108,15 @@ export default function Dashboard() {
       <Sidebar activeTab={activeTab} onTabChange={setActiveTab} />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <TopBar activeTab={activeTab} />
+        <TopBar 
+          activeTab={activeTab} 
+          onNavigateToMessenger={(telegramId) => {
+            if (telegramId) {
+              setSelectedChatUser(telegramId);
+            }
+            setActiveTab('messenger');
+          }}
+        />
         {renderMainContent()}
       </div>
 

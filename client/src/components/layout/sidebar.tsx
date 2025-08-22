@@ -50,7 +50,7 @@ export default function Sidebar({ activeTab, onTabChange }: SidebarProps) {
           >
             <i className="fas fa-users w-5 h-5"></i>
             <span className="font-medium">Users</span>
-            {stats && stats.todayJoins > 0 && (
+            {stats && stats.todayJoins && stats.todayJoins > 0 && (
               <span className="ml-auto bg-red-500 text-white text-xs px-2 py-1 rounded-full" data-testid="badge-new-users">
                 {stats.todayJoins}
               </span>
@@ -64,7 +64,7 @@ export default function Sidebar({ activeTab, onTabChange }: SidebarProps) {
           >
             <i className="fas fa-comments w-5 h-5"></i>
             <span className="font-medium">Messenger</span>
-            {stats && stats.unreadMessages > 0 && (
+            {stats && stats.unreadMessages && stats.unreadMessages > 0 && (
               <span className="ml-auto bg-red-500 text-white text-xs px-2 py-1 rounded-full" data-testid="badge-unread-messages">
                 {stats.unreadMessages}
               </span>

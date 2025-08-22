@@ -20,14 +20,17 @@ export default function ChatArea({ selectedUser }: ChatAreaProps) {
   const { data: messages, isLoading } = useQuery<Message[]>({
     queryKey: ['/api/messages', selectedUser],
     enabled: !!selectedUser,
-    refetchInterval: 2000
+    refetchInterval: 1000,
+    staleTime: 0
   });
 
-  const { data: user } = useQuery<User>({
+  const { data: users } = useQuery<User[]>({
     queryKey: ['/api/users'],
-    select: (users: User[]) => users?.find((u: User) => u.telegramId === selectedUser),
-    enabled: !!selectedUser
+    enabled: !!selectedUser,
+    refetchInterval: 5000
   });
+
+  const user = users?.find((u: User) => u.telegramId === selectedUser);
 
   const sendMessageMutation = useMutation({
     mutationFn: async (messageData: any) => {
@@ -36,7 +39,9 @@ export default function ChatArea({ selectedUser }: ChatAreaProps) {
       return messageData;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/messages'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/messages', selectedUser] });
+      queryClient.invalidateQueries({ queryKey: ['/api/stats'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/recent-activity'] });
       setMessageText("");
     }
   });
@@ -125,16 +130,16 @@ export default function ChatArea({ selectedUser }: ChatAreaProps) {
               <div className="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center">
                 <i className="fas fa-user text-gray-600"></i>
               </div>
-              {user?.isOnline && (
+              {user && user.isOnline && (
                 <div className="absolute bottom-0 right-0 w-3 h-3 bg-online-green rounded-full border-2 border-white"></div>
               )}
             </div>
             <div>
               <h3 className="font-semibold text-gray-900" data-testid="text-chat-user-name">
-                {user?.fullName || 'Unknown User'}
+                {user ? user.fullName || 'Unknown User' : 'Unknown User'}
               </h3>
               <p className="text-sm text-gray-600" data-testid="text-chat-user-status">
-                {user?.isOnline ? 'Active now' : `Last seen ${user?.lastSeen ? new Date(user.lastSeen).toLocaleString() : 'unknown'}`}
+                {user && user.isOnline ? 'Active now' : user && user.lastSeen ? `Last seen ${new Date(user.lastSeen).toLocaleString()}` : 'Unknown status'}
               </p>
             </div>
           </div>

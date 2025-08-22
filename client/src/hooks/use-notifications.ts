@@ -65,7 +65,7 @@ export function useNotifications() {
 
   // Check for new messages and show popup
   useEffect(() => {
-    if (stats && stats.unreadMessages > previousUnreadCount.current) {
+    if (stats && stats.unreadMessages && stats.unreadMessages > previousUnreadCount.current) {
       previousUnreadCount.current = stats.unreadMessages;
       
       // Check if there's a recent message to show in popup
@@ -75,23 +75,24 @@ export function useNotifications() {
         );
         
         if (latestMessage) {
-          const latestUser = recentActivity.find((activity: any) => 
-            activity.type === 'user_join' || activity.data.telegramId === latestMessage.data.telegramId
-          );
+          // Get user info from the message data itself or find from recent activity
+          const userData = latestMessage.data.user || {
+            telegramId: latestMessage.data.telegramId,
+            fullName: `User ${latestMessage.data.telegramId}`,
+            username: null
+          };
           
-          if (latestUser) {
-            setPopupData({
-              user: latestUser.data,
-              message: latestMessage.data
-            });
-            setShowPopup(true);
-            playNotificationSound();
-            
-            // Auto-hide popup after 10 seconds
-            setTimeout(() => {
-              setShowPopup(false);
-            }, 10000);
-          }
+          setPopupData({
+            user: userData,
+            message: latestMessage.data
+          });
+          setShowPopup(true);
+          playNotificationSound();
+          
+          // Auto-hide popup after 10 seconds
+          setTimeout(() => {
+            setShowPopup(false);
+          }, 10000);
         }
       }
     }
