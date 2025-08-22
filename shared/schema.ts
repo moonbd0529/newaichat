@@ -20,8 +20,9 @@ export const messages = pgTable("messages", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   telegramId: text("telegram_id").notNull(),
   content: text("content"),
-  messageType: text("message_type").notNull(), // text, photo, video, voice, gif, sticker
+  messageType: text("message_type").notNull(), // text, photo, video, voice, gif, sticker, grouped_media
   mediaUrl: text("media_url"),
+  mediaFiles: jsonb("media_files"), // For grouped media messages
   isFromAdmin: boolean("is_from_admin").default(false),
   timestamp: timestamp("timestamp").defaultNow(),
   isRead: boolean("is_read").default(false),
@@ -53,7 +54,7 @@ export const botConfig = pgTable("bot_config", {
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, joinDate: true });
 export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, timestamp: true });
-export const insertInviteLinkSchema = createInsertSchema(inviteLinks).omit({ id: true, createdAt: true, usageCount: true, clickCount: true });
+export const insertInviteLinkSchema = createInsertSchema(inviteLinks).omit({ id: true, linkCode: true, createdAt: true, usageCount: true, clickCount: true });
 export const insertBotConfigSchema = createInsertSchema(botConfig).omit({ id: true, updatedAt: true });
 
 export type User = typeof users.$inferSelect;

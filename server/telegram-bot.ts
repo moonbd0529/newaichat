@@ -1,6 +1,8 @@
 import TelegramBot from 'node-telegram-bot-api';
 import { storage } from './storage';
 import { WebSocket } from 'ws';
+import fs from 'fs';
+import path from 'path';
 
 interface TelegramBotManager {
   bot: TelegramBot | null;
@@ -199,7 +201,7 @@ class TelegramBotService {
     });
   }
 
-  async sendMessage(telegramId: string, content: string, messageType: string = 'text', mediaUrl?: string): Promise<boolean> {
+  async sendMessage(telegramId: string, content: string, messageType: string = 'text', mediaUrl?: string, mediaFiles?: any[]): Promise<boolean> {
     if (!this.botInstance.bot) {
       console.error('Bot not initialized');
       return false;
@@ -210,27 +212,196 @@ class TelegramBotService {
       let sentMessage;
 
       switch (messageType) {
+        case 'grouped_media':
+          if (mediaFiles && mediaFiles.length > 0) {
+            console.log(`Sending grouped media with ${mediaFiles.length} files`);
+            
+            // For grouped media, we'll send the first file as the main message and others as a group
+            // Note: Telegram doesn't support true grouped media in bot API, so we'll send them sequentially
+            try {
+              const firstFile = mediaFiles[0];
+              const caption = content || '';
+              
+              if (firstFile.type === 'image' || firstFile.type === 'photo') {
+                if (firstFile.url.startsWith('/uploads/')) {
+                  const filePath = path.resolve(process.cwd(), `.${firstFile.url}`);
+                  if (fs.existsSync(filePath)) {
+                    const fileStream = fs.createReadStream(filePath);
+                    sentMessage = await bot.sendPhoto(telegramId, fileStream, { caption });
+                    console.log('First photo from grouped media sent successfully');
+                  }
+                }
+              } else if (firstFile.type === 'video') {
+                if (firstFile.url.startsWith('/uploads/')) {
+                  const filePath = path.resolve(process.cwd(), `.${firstFile.url}`);
+                  if (fs.existsSync(filePath)) {
+                    const fileStream = fs.createReadStream(filePath);
+                    sentMessage = await bot.sendVideo(telegramId, fileStream, { caption });
+                    console.log('First video from grouped media sent successfully');
+                  }
+                }
+              }
+              
+              // Send remaining files (if any) as separate messages
+              if (mediaFiles.length > 1) {
+                for (let i = 1; i < mediaFiles.length; i++) {
+                  const file = mediaFiles[i];
+                  try {
+                    if (file.url.startsWith('/uploads/')) {
+                      const filePath = path.resolve(process.cwd(), `.${file.url}`);
+                      if (fs.existsSync(filePath)) {
+                        const fileStream = fs.createReadStream(filePath);
+                        
+                        if (file.type === 'image' || file.type === 'photo') {
+                          await bot.sendPhoto(telegramId, fileStream);
+                        } else if (file.type === 'video') {
+                          await bot.sendVideo(telegramId, fileStream);
+                        } else if (file.type === 'audio' || file.type === 'voice') {
+                          await bot.sendVoice(telegramId, fileStream);
+                        } else {
+                          // For other file types, send as document
+                          await bot.sendDocument(telegramId, fileStream);
+                        }
+                        console.log(`Additional file ${i + 1} from grouped media sent successfully`);
+                      }
+                    }
+                  } catch (additionalFileError) {
+                    console.error(`Error sending additional file ${i + 1}:`, additionalFileError);
+                  }
+                }
+              }
+            } catch (groupedMediaError) {
+              console.error('Error sending grouped media:', groupedMediaError);
+              // Fallback to text message if media sending fails
+              if (content) {
+                sentMessage = await bot.sendMessage(telegramId, content);
+              } else {
+                sentMessage = await bot.sendMessage(telegramId, 'Media message');
+              }
+            }
+          } else {
+            // No media files, send as text
+            sentMessage = await bot.sendMessage(telegramId, content || 'Media message');
+          }
+          break;
+          
         case 'photo':
+        case 'image':
           if (mediaUrl) {
-            sentMessage = await bot.sendPhoto(telegramId, mediaUrl, { caption: content });
+            // Check if mediaUrl is a local file path or URL
+            if (mediaUrl.startsWith('/uploads/') || mediaUrl.startsWith('./uploads/')) {
+              // Local file - convert to stream
+              const filePath = path.resolve(process.cwd(), mediaUrl.startsWith('./') ? mediaUrl : `.${mediaUrl}`);
+              
+              console.log(`Attempting to send local file: ${filePath}`);
+              
+              if (fs.existsSync(filePath)) {
+                try {
+                  const fileStream = fs.createReadStream(filePath);
+                  sentMessage = await bot.sendPhoto(telegramId, fileStream, { caption: content });
+                  console.log('Photo sent successfully via file stream');
+                } catch (streamError) {
+                  console.error('Error sending photo via stream:', streamError);
+                  // Fallback: try sending as buffer
+                  try {
+                    const fileBuffer = fs.readFileSync(filePath);
+                    sentMessage = await bot.sendPhoto(telegramId, fileBuffer, { caption: content });
+                    console.log('Photo sent successfully via buffer');
+                  } catch (bufferError) {
+                    console.error('Error sending photo via buffer:', bufferError);
+                    // Final fallback to text message
+                    sentMessage = await bot.sendMessage(telegramId, content || 'Failed to send image');
+                  }
+                }
+              } else {
+                console.error(`File not found: ${filePath}`);
+                // Fallback to text message
+                sentMessage = await bot.sendMessage(telegramId, content || 'File not found');
+              }
+            } else {
+              // URL or file ID - send directly
+              console.log(`Sending photo via URL: ${mediaUrl}`);
+              sentMessage = await bot.sendPhoto(telegramId, mediaUrl, { caption: content });
+            }
           } else {
             sentMessage = await bot.sendMessage(telegramId, content);
           }
           break;
+          
         case 'video':
           if (mediaUrl) {
-            sentMessage = await bot.sendVideo(telegramId, mediaUrl, { caption: content });
+            if (mediaUrl.startsWith('/uploads/') || mediaUrl.startsWith('./uploads/')) {
+              const filePath = path.resolve(process.cwd(), mediaUrl.startsWith('./') ? mediaUrl : `.${mediaUrl}`);
+              
+              console.log(`Attempting to send local video: ${filePath}`);
+              
+              if (fs.existsSync(filePath)) {
+                try {
+                  const fileStream = fs.createReadStream(filePath);
+                  sentMessage = await bot.sendVideo(telegramId, fileStream, { caption: content });
+                  console.log('Video sent successfully via file stream');
+                } catch (streamError) {
+                  console.error('Error sending video via stream:', streamError);
+                  // Fallback: try sending as buffer
+                  try {
+                    const fileBuffer = fs.readFileSync(filePath);
+                    sentMessage = await bot.sendVideo(telegramId, fileBuffer, { caption: content });
+                    console.log('Video sent successfully via buffer');
+                  } catch (bufferError) {
+                    console.error('Error sending video via buffer:', bufferError);
+                    sentMessage = await bot.sendMessage(telegramId, content || 'Failed to send video');
+                  }
+                }
+              } else {
+                console.error(`File not found: ${filePath}`);
+                sentMessage = await bot.sendMessage(telegramId, content || 'File not found');
+              }
+            } else {
+              console.log(`Sending video via URL: ${mediaUrl}`);
+              sentMessage = await bot.sendVideo(telegramId, mediaUrl, { caption: content });
+            }
           } else {
             sentMessage = await bot.sendMessage(telegramId, content);
           }
           break;
+          
         case 'voice':
           if (mediaUrl) {
-            sentMessage = await bot.sendVoice(telegramId, mediaUrl);
+            if (mediaUrl.startsWith('/uploads/') || mediaUrl.startsWith('./uploads/')) {
+              const filePath = path.resolve(process.cwd(), mediaUrl.startsWith('./') ? mediaUrl : `.${mediaUrl}`);
+              
+              console.log(`Attempting to send local voice: ${filePath}`);
+              
+              if (fs.existsSync(filePath)) {
+                try {
+                  const fileStream = fs.createReadStream(filePath);
+                  sentMessage = await bot.sendVoice(telegramId, fileStream);
+                  console.log('Voice sent successfully via file stream');
+                } catch (streamError) {
+                  console.error('Error sending voice via stream:', streamError);
+                  // Fallback: try sending as buffer
+                  try {
+                    const fileBuffer = fs.readFileSync(filePath);
+                    sentMessage = await bot.sendVoice(telegramId, fileBuffer);
+                    console.log('Voice sent successfully via buffer');
+                  } catch (bufferError) {
+                    console.error('Error sending voice via buffer:', bufferError);
+                    sentMessage = await bot.sendMessage(telegramId, content || 'Failed to send voice message');
+                  }
+                }
+              } else {
+                console.error(`File not found: ${filePath}`);
+                sentMessage = await bot.sendMessage(telegramId, content || 'File not found');
+              }
+            } else {
+              console.log(`Sending voice via URL: ${mediaUrl}`);
+              sentMessage = await bot.sendVoice(telegramId, mediaUrl);
+            }
           } else {
             sentMessage = await bot.sendMessage(telegramId, content);
           }
           break;
+          
         default:
           sentMessage = await bot.sendMessage(telegramId, content);
       }
@@ -259,6 +430,29 @@ class TelegramBotService {
     } catch (error) {
       console.error('Bot connection test failed:', error);
       return false;
+    }
+  }
+
+  async getBotUsername(): Promise<string | null> {
+    if (!this.botInstance.bot) return null;
+    
+    try {
+      const botInfo = await this.botInstance.bot.getMe();
+      return botInfo.username || null;
+    } catch (error) {
+      console.error('Error getting bot username:', error);
+      return null;
+    }
+  }
+
+  async getBotUsernameFromToken(token: string): Promise<string | null> {
+    try {
+      const testBot = new TelegramBot(token);
+      const botInfo = await testBot.getMe();
+      return botInfo.username || null;
+    } catch (error) {
+      console.error('Error getting bot username from token:', error);
+      return null;
     }
   }
 

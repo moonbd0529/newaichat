@@ -32,7 +32,7 @@ export interface IStorage {
   // Invite link methods
   getInviteLink(id: string): Promise<InviteLink | undefined>;
   getInviteLinkByCode(code: string): Promise<InviteLink | undefined>;
-  createInviteLink(link: InsertInviteLink): Promise<InviteLink>;
+  createInviteLink(link: InsertInviteLink & { linkCode: string }): Promise<InviteLink>;
   updateInviteLink(id: string, updates: Partial<InviteLink>): Promise<InviteLink | undefined>;
   getAllInviteLinks(): Promise<InviteLink[]>;
   incrementLinkUsage(code: string): Promise<void>;
@@ -132,14 +132,16 @@ export class MemStorage implements IStorage {
 
   async createMessage(insertMessage: InsertMessage): Promise<Message> {
     const id = randomUUID();
-    const message: Message = { 
-      ...insertMessage, 
-      id, 
-      timestamp: new Date(),
-      isRead: false,
+    const message: Message = {
+      id,
+      telegramId: insertMessage.telegramId,
       content: insertMessage.content || null,
       mediaUrl: insertMessage.mediaUrl || null,
-      isFromAdmin: insertMessage.isFromAdmin || null
+      mediaFiles: (insertMessage as any).mediaFiles || null, // Handle grouped media
+      messageType: insertMessage.messageType,
+      isFromAdmin: insertMessage.isFromAdmin || false,
+      timestamp: new Date(),
+      isRead: false
     };
     this.messages.set(id, message);
     return message;
@@ -173,7 +175,7 @@ export class MemStorage implements IStorage {
     return Array.from(this.inviteLinks.values()).find(link => link.linkCode === code);
   }
 
-  async createInviteLink(insertLink: InsertInviteLink): Promise<InviteLink> {
+  async createInviteLink(insertLink: InsertInviteLink & { linkCode: string }): Promise<InviteLink> {
     const id = randomUUID();
     const link: InviteLink = { 
       ...insertLink, 
@@ -181,7 +183,7 @@ export class MemStorage implements IStorage {
       createdAt: new Date(),
       usageCount: 0,
       clickCount: 0,
-      isActive: insertLink.isActive || null
+      isActive: insertLink.isActive ?? true
     };
     this.inviteLinks.set(id, link);
     return link;

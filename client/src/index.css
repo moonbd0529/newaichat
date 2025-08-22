@@ -55,7 +55,7 @@
   /* Custom colors from design */
   --messenger-blue: hsl(210 83% 53%);
   --messenger-gray: hsl(210 15% 41%);
-  --chat-bg: hsl(200 20% 97%);
+  --chat-bg: hsla(200, 20%, 97%, 0);
   --online-green: hsl(142 76% 51%);
 }
 
@@ -177,7 +177,7 @@
   }
   
   .text-blue-600 {
-    color: hsl(210 83% 47%);
+    color: hsla(0, 0%, 83%, 0);
   }
   
   .bg-green-100 {

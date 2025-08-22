@@ -1,323 +1,344 @@
-import { useState, useEffect, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { useWebSocket } from "@/hooks/use-websocket";
-import type { User, Message } from "@shared/schema";
+import { useState, useEffect, useRef } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
+import MessageBubble from './message-bubble';
+import ChatInput from './chat-input';
+import { Download, User, Bot } from 'lucide-react';
 
 interface ChatAreaProps {
   selectedUser: string | null;
 }
 
-export default function ChatArea({ selectedUser }: ChatAreaProps) {
-  const [messageText, setMessageText] = useState("");
-  const [isRecording, setIsRecording] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const queryClient = useQueryClient();
-  const { sendMessage } = useWebSocket();
+interface MediaFile {
+  id: string;
+  file: File;
+  preview: string;
+  type: string;
+  name: string;
+  size: string;
+  url?: string;
+  serverFilename?: string;
+  caption?: string;
+}
 
-  const { data: messages, isLoading } = useQuery<Message[]>({
+interface GroupedMediaData {
+  files: MediaFile[];
+  caption?: string | undefined;
+  isGrouped: boolean;
+}
+
+export default function ChatArea({ selectedUser }: ChatAreaProps) {
+  const [isTyping, setIsTyping] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Fetch messages for selected user
+  const { data: messages = [], isLoading } = useQuery({
     queryKey: ['/api/messages', selectedUser],
     enabled: !!selectedUser,
-    refetchInterval: 1000,
-    staleTime: 0
+    queryFn: async () => {
+      if (!selectedUser) return [];
+      const response = await fetch(`/api/messages/${selectedUser}`);
+      if (!response.ok) throw new Error('Failed to fetch messages');
+      const messages = await response.json();
+      
+      // Deduplicate messages by content, mediaUrl, and timestamp
+      const uniqueMessages = messages.filter((message: any, index: number, self: any[]) => {
+        // Create a unique key for each message
+        const key = `${message.content || ''}-${message.mediaUrl || ''}-${message.timestamp || ''}-${message.isFromAdmin ? 'admin' : 'user'}`;
+        
+        // Find the first occurrence of this message
+        const firstIndex = self.findIndex((m: any) => {
+          const mKey = `${m.content || ''}-${m.mediaUrl || ''}-${m.timestamp || ''}-${m.isFromAdmin ? 'admin' : 'user'}`;
+          return mKey === key;
+        });
+        
+        // Only keep the first occurrence
+        return index === firstIndex;
+      });
+      
+      // Sort messages by timestamp to ensure proper order
+      uniqueMessages.sort((a: any, b: any) => {
+        const timeA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const timeB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        return timeA - timeB;
+      });
+      
+      return uniqueMessages;
+    }
   });
 
-  const { data: users } = useQuery<User[]>({
-    queryKey: ['/api/users'],
+  // Fetch user info
+  const { data: userInfo } = useQuery({
+    queryKey: ['/api/users', selectedUser],
     enabled: !!selectedUser,
-    refetchInterval: 5000
+    queryFn: async () => {
+      if (!selectedUser) return null;
+      const response = await fetch(`/api/users`);
+      if (!response.ok) throw new Error('Failed to fetch users');
+      const users = await response.json();
+      return users.find((u: any) => u.telegramId === selectedUser);
+    }
   });
 
-  const user = users?.find((u: User) => u.telegramId === selectedUser);
-
+  // Send message mutation
   const sendMessageMutation = useMutation({
-    mutationFn: async (messageData: any) => {
-      // Send via WebSocket for real-time delivery
-      sendMessage(messageData);
-      return messageData;
+    mutationFn: async (content: string) => {
+      const response = await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          telegramId: selectedUser,
+          content,
+          messageType: 'text',
+          isFromAdmin: true
+        })
+      });
+      if (!response.ok) throw new Error('Failed to send message');
+      return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/messages', selectedUser] });
-      queryClient.invalidateQueries({ queryKey: ['/api/stats'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/messages/unread/count'] });
       queryClient.invalidateQueries({ queryKey: ['/api/recent-activity'] });
-      setMessageText("");
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to send message",
+        variant: "destructive"
+      });
     }
   });
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  // Send media mutation
+  const sendMediaMutation = useMutation({
+    mutationFn: async (mediaData: GroupedMediaData[]) => {
+      console.log('Sending grouped media data:', mediaData);
+      const results = [];
+      
+      for (const group of mediaData) {
+        console.log('Processing group:', group);
+        
+        if (group.isGrouped && group.files.length > 0) {
+          // Send grouped media as one message
+          const messagePayload = {
+            telegramId: selectedUser,
+            content: group.caption || '',
+            messageType: 'grouped_media',
+            mediaFiles: group.files.map(file => ({
+              url: file.url,
+              type: file.type,
+              name: file.name
+            })),
+            isFromAdmin: true
+          };
+          
+          console.log('Sending grouped media payload:', messagePayload);
+          
+          const response = await fetch('/api/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(messagePayload)
+          });
+          
+          if (!response.ok) {
+            const errorText = await response.text();
+            console.error('Grouped media send failed:', response.status, errorText);
+            throw new Error(`Failed to send grouped media message: ${response.status}`);
+          }
+          
+          const result = await response.json();
+          console.log('Grouped media sent successfully:', result);
+          results.push(result);
+        } else {
+          // Handle single media files (fallback)
+          for (const mediaFile of group.files || []) {
+            let messageType = mediaFile.type;
+            if (mediaFile.type === 'image') messageType = 'photo';
+            if (mediaFile.type === 'audio') messageType = 'voice';
+            
+            const response = await fetch('/api/messages', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                telegramId: selectedUser,
+                content: group.caption || '',
+                messageType: messageType,
+                mediaUrl: mediaFile.url,
+                isFromAdmin: true
+              })
+            });
+            
+            if (!response.ok) throw new Error('Failed to send media message');
+            results.push(await response.json());
+          }
+        }
+      }
+      
+      return results;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/messages', selectedUser] });
+      queryClient.invalidateQueries({ queryKey: ['/api/messages/unread/count'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/recent-activity'] });
+      
+      toast({
+        title: "Success",
+        description: "Media message sent successfully"
+      });
+    },
+    onError: (error) => {
+      console.error('Media send error:', error);
+      toast({
+        title: "Error",
+        description: "Failed to send media message",
+        variant: "destructive"
+      });
+    }
+  });
 
+  // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!messageText.trim() || !selectedUser) return;
-
-    sendMessageMutation.mutate({
-      type: 'send_message',
-      telegramId: selectedUser,
-      content: messageText.trim(),
-      messageType: 'text',
-      isFromAdmin: true
-    });
-  };
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage(e);
-    }
-  };
-
-  const handleFileUpload = async (file: File) => {
-    if (!selectedUser) return;
-
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const response = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData
-      });
-      
-      if (response.ok) {
-        const result = await response.json();
+  // Mark messages as read when chat is opened
+  useEffect(() => {
+    if (selectedUser && messages.length > 0) {
+      // Mark all unread messages from this user as read
+      const unreadMessages = messages.filter((msg: any) => !msg.isRead && !msg.isFromAdmin);
+      if (unreadMessages.length > 0) {
+        console.log(`Marking ${unreadMessages.length} messages as read for user ${selectedUser}`);
         
-        let messageType = 'file';
-        if (file.type.startsWith('image/')) messageType = 'photo';
-        else if (file.type.startsWith('video/')) messageType = 'video';
-        else if (file.type.startsWith('audio/')) messageType = 'voice';
-        
-        sendMessageMutation.mutate({
-          type: 'send_message',
-          telegramId: selectedUser,
-          content: file.name,
-          messageType,
-          mediaUrl: result.url,
-          isFromAdmin: true
+        // Mark each unread message as read
+        unreadMessages.forEach(async (message: any) => {
+          try {
+            const response = await fetch(`/api/messages/${message.id}/read`, { method: 'PATCH' });
+            if (response.ok) {
+              console.log(`Message ${message.id} marked as read`);
+              // Invalidate queries to refresh unread count
+              queryClient.invalidateQueries({ queryKey: ['/api/messages/unread/count'] });
+              queryClient.invalidateQueries({ queryKey: ['/api/stats'] });
+            }
+          } catch (error) {
+            console.error('Failed to mark message as read:', error);
+          }
         });
       }
-    } catch (error) {
-      console.error('File upload failed:', error);
     }
+  }, [selectedUser, messages, queryClient]);
+
+  const handleSendMessage = (content: string) => {
+    if (!selectedUser) return;
+    sendMessageMutation.mutate(content);
+  };
+
+  const handleSendMedia = (mediaData: GroupedMediaData[]) => {
+    console.log('handleSendMedia called with:', mediaData);
+    console.log('selectedUser:', selectedUser);
+    
+    if (!selectedUser) {
+      console.error('No user selected, cannot send media');
+      toast({
+        title: "Error",
+        description: "Please select a user to send media to",
+        variant: "destructive"
+      });
+      return;
+    }
+    
+    console.log('Sending media to user:', selectedUser);
+    sendMediaMutation.mutate(mediaData);
+  };
+
+  const handleDownload = (url: string, filename: string) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    toast({
+      title: "Download started",
+      description: `Downloading ${filename}`
+    });
   };
 
   if (!selectedUser) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-chat-bg" data-testid="chat-area-empty">
-        <div className="text-center text-gray-500">
-          <i className="fas fa-comments text-6xl text-gray-300 mb-4"></i>
-          <h3 className="text-xl font-medium mb-2">Select a conversation</h3>
-          <p>Choose a user from the chat list to start messaging</p>
+      <div className="flex-1 flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <User className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-gray-900 mb-2">Select a user to start chatting</h3>
+          <p className="text-gray-500">Choose a user from the list to view and send messages</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-4"></div>
+          <p className="text-gray-500">Loading messages...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 flex flex-col" data-testid="chat-area">
+    <div className="flex-1 flex flex-col bg-white">
       {/* Chat Header */}
-      <div className="bg-white border-b border-gray-200 p-4">
-        <div className="flex items-center justify-between">
+      <div className="border-b border-gray-200 px-6 py-4">
           <div className="flex items-center space-x-3">
-            <div className="relative">
-              <div className="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center">
-                <i className="fas fa-user text-gray-600"></i>
-              </div>
-              {user && user.isOnline && (
-                <div className="absolute bottom-0 right-0 w-3 h-3 bg-online-green rounded-full border-2 border-white"></div>
-              )}
+          <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+            <User className="w-6 h-6 text-blue-600" />
             </div>
             <div>
-              <h3 className="font-semibold text-gray-900" data-testid="text-chat-user-name">
-                {user ? user.fullName || 'Unknown User' : 'Unknown User'}
+            <h3 className="text-lg font-medium text-gray-900">
+              {userInfo?.fullName || userInfo?.username || selectedUser}
               </h3>
-              <p className="text-sm text-gray-600" data-testid="text-chat-user-status">
-                {user && user.isOnline ? 'Active now' : user && user.lastSeen ? `Last seen ${new Date(user.lastSeen).toLocaleString()}` : 'Unknown status'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-2">
-            <button 
-              className="p-2 text-gray-600 hover:bg-gray-100 rounded-full"
-              data-testid="button-call-user"
-            >
-              <i className="fas fa-phone"></i>
-            </button>
-            <button 
-              className="p-2 text-gray-600 hover:bg-gray-100 rounded-full"
-              data-testid="button-video-call"
-            >
-              <i className="fas fa-video"></i>
-            </button>
-            <button 
-              className="p-2 text-gray-600 hover:bg-gray-100 rounded-full"
-              data-testid="button-chat-info"
-            >
-              <i className="fas fa-info-circle"></i>
-            </button>
+            <p className="text-sm text-gray-500">
+              {userInfo?.isOnline ? '🟢 Online' : '⚫ Offline'}
+              {userInfo?.lastSeen && ` • Last seen ${new Date(userInfo.lastSeen).toLocaleString()}`}
+            </p>
           </div>
         </div>
       </div>
 
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto p-4 bg-chat-bg" data-testid="messages-container">
-        {isLoading ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-messenger-blue"></div>
+      <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-gray-50">
+        {messages.length === 0 ? (
+          <div className="text-center text-gray-500 py-8">
+            <Bot className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+            <p>No messages yet</p>
+            <p className="text-sm">Start the conversation by sending a message!</p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {messages && messages.length > 0 ? (
               messages.map((message: any) => (
-                <div
-                  key={message.id}
-                  className={`flex items-start space-x-2 ${
-                    message.isFromAdmin ? 'justify-end' : ''
-                  }`}
-                  data-testid={`message-${message.id}`}
-                >
-                  {!message.isFromAdmin && (
-                    <div className="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center flex-shrink-0">
-                      <i className="fas fa-user text-gray-600 text-xs"></i>
-                    </div>
-                  )}
-                  
-                  <div className="max-w-xs lg:max-w-md">
-                    <div className={`rounded-2xl px-4 py-2 shadow-sm ${
-                      message.isFromAdmin 
-                        ? 'bg-messenger-blue text-white' 
-                        : 'bg-white text-gray-900'
-                    }`}>
-                      {message.messageType === 'photo' && message.mediaUrl && (
-                        <img 
-                          src={message.mediaUrl} 
-                          alt="Shared image" 
-                          className="rounded-xl w-full h-auto mb-2 max-w-xs"
-                        />
-                      )}
-                      {message.messageType === 'video' && message.mediaUrl && (
-                        <video 
-                          src={message.mediaUrl} 
-                          controls 
-                          className="rounded-xl w-full h-auto mb-2 max-w-xs"
-                        />
-                      )}
-                      {message.messageType === 'voice' && message.mediaUrl && (
-                        <audio 
-                          src={message.mediaUrl} 
-                          controls 
-                          className="mb-2"
-                        />
-                      )}
-                      <p className="text-sm">{message.content}</p>
-                    </div>
-                    <span className={`text-xs text-gray-500 mt-1 block ${
-                      message.isFromAdmin ? 'text-right mr-4' : 'ml-4'
-                    }`}>
-                      {message.timestamp ? new Date(message.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : ''}
-                    </span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="text-center text-gray-500 py-8" data-testid="text-no-messages">
-                <i className="fas fa-comment text-3xl text-gray-300 mb-2"></i>
-                <p>No messages yet. Start the conversation!</p>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
+            <MessageBubble
+              key={`${message.id}-${message.content}-${message.mediaUrl}-${message.timestamp}`}
+              message={message}
+              isFromAdmin={message.isFromAdmin}
+              onDownload={handleDownload}
+            />
+          ))
         )}
+        <div ref={messagesEndRef} />
       </div>
 
-      {/* Message Input */}
-      <div className="bg-white border-t border-gray-200 p-4">
-        <form onSubmit={handleSendMessage} className="flex items-center space-x-3">
-          <button 
-            type="button"
-            className="p-2 text-gray-600 hover:bg-gray-100 rounded-full"
-            onClick={() => fileInputRef.current?.click()}
-            data-testid="button-attach-file"
-          >
-            <i className="fas fa-plus"></i>
-          </button>
-          
-          <button 
-            type="button"
-            className="p-2 text-gray-600 hover:bg-gray-100 rounded-full"
-            onClick={() => fileInputRef.current?.click()}
-            data-testid="button-attach-image"
-          >
-            <i className="fas fa-image"></i>
-          </button>
-          
-          <button 
-            type="button"
-            className="p-2 text-gray-600 hover:bg-gray-100 rounded-full"
-            data-testid="button-attach-gif"
-          >
-            <i className="fas fa-gif text-lg"></i>
-          </button>
-          
-          <div className="flex-1 relative">
-            <Input
-              type="text"
-              placeholder="Type a message..."
-              value={messageText}
-              onChange={(e) => setMessageText(e.target.value)}
-              onKeyPress={handleKeyPress}
-              className="w-full bg-gray-100 rounded-full px-4 py-2 pr-20 focus:outline-none focus:ring-2 focus:ring-messenger-blue"
-              data-testid="input-message"
-            />
-            <div className="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center space-x-1">
-              <button 
-                type="button"
-                className="p-1 text-gray-600 hover:text-messenger-blue"
-                data-testid="button-add-emoji"
-              >
-                <i className="fas fa-smile"></i>
-              </button>
-              <button 
-                type="button"
-                className={`p-1 ${isRecording ? 'text-red-600' : 'text-gray-600'} hover:text-messenger-blue`}
-                onClick={() => setIsRecording(!isRecording)}
-                data-testid="button-record-voice"
-              >
-                <i className="fas fa-microphone"></i>
-              </button>
-            </div>
-          </div>
-          
-          <Button
-            type="submit"
-            disabled={!messageText.trim() || sendMessageMutation.isPending}
-            className="p-2 bg-messenger-blue text-white rounded-full hover:bg-blue-600 transition-colors disabled:opacity-50"
-            data-testid="button-send-message"
-          >
-            <i className="fas fa-paper-plane"></i>
-          </Button>
-        </form>
-        
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*,video/*,audio/*"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) {
-              handleFileUpload(file);
-            }
-          }}
-          className="hidden"
-        />
-      </div>
+      {/* Chat Input */}
+      <ChatInput
+        onSendMessage={handleSendMessage}
+        onSendMedia={handleSendMedia}
+        disabled={sendMessageMutation.isPending || sendMediaMutation.isPending}
+        placeholder={`Message ${userInfo?.fullName || userInfo?.username || selectedUser}...`}
+      />
     </div>
   );
 }

@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telegram Bot Admin Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'messenger-blue': '#1877F2',
+                        'messenger-gray': '#42526E',
+                        'chat-bg': '#F8F9FA',
+                        'online-green': '#42B883'
+                    },
+                    fontFamily: {
+                        'inter': ['Inter', 'sans-serif']
+                    }
+                }
+            }
+        };
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-gray-50 font-inter">
+    <!-- @COMPONENT: AdminLayout [main layout wrapper] -->
+    <div class="flex h-screen overflow-hidden">
+        
+        <!-- @COMPONENT: Sidebar [navigation menu] -->
+        <div class="w-64 bg-white shadow-lg flex-shrink-0 hidden lg:block">
+            <div class="p-6 border-b border-gray-200">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-messenger-blue rounded-lg flex items-center justify-center">
+                        <i class="fab fa-telegram-plane text-white text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-gray-900">Bot Manager</h1>
+                        <p class="text-sm text-gray-500">Admin Panel</p>
+                    </div>
+                </div>
+            </div>
+            
+            <nav class="mt-6">
+                <div class="px-6 space-y-2">
+                    <!-- @STATE: activeTab:string = 'dashboard' -->
+                    <a href="#" class="flex items-center space-x-3 px-4 py-3 text-messenger-blue bg-blue-50 rounded-lg transition-colors" data-tab="dashboard">
+                        <i class="fas fa-chart-pie w-5 h-5"></i>
+                        <span class="font-medium">Dashboard</span>
+                    </a>
+                    <a href="#" class="flex items-center space-x-3 px-4 py-3 text-gray-600 hover:text-messenger-blue hover:bg-gray-50 rounded-lg transition-colors" data-tab="users">
+                        <i class="fas fa-users w-5 h-5"></i>
+                        <span class="font-medium">Users</span>
+                        <span class="ml-auto bg-red-500 text-white text-xs px-2 py-1 rounded-full" data-bind="newUsersCount">3</span>
+                    </a>
+                    <a href="#" class="flex items-center space-x-3 px-4 py-3 text-gray-600 hover:text-messenger-blue hover:bg-gray-50 rounded-lg transition-colors" data-tab="messenger">
+                        <i class="fas fa-comments w-5 h-5"></i>
+                        <span class="font-medium">Messenger</span>
+                        <span class="ml-auto bg-red-500 text-white text-xs px-2 py-1 rounded-full" data-bind="unreadMessages">12</span>
+                    </a>
+                    <a href="#" class="flex items-center space-x-3 px-4 py-3 text-gray-600 hover:text-messenger-blue hover:bg-gray-50 rounded-lg transition-colors" data-tab="invite-links">
+                        <i class="fas fa-link w-5 h-5"></i>
+                        <span class="font-medium">Invite Links</span>
+                    </a>
+                    <a href="#" class="flex items-center space-x-3 px-4 py-3 text-gray-600 hover:text-messenger-blue hover:bg-gray-50 rounded-lg transition-colors" data-tab="bot-config">
+                        <i class="fas fa-cog w-5 h-5"></i>
+                        <span class="font-medium">Bot Configuration</span>
+                    </a>
+                </div>
+            </nav>
+        </div>
+        <!-- @END_COMPONENT: Sidebar -->
+
+        <!-- @COMPONENT: MainContent [main application area] -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            
+            <!-- @COMPONENT: TopBar [header with notifications] -->
+            <header class="bg-white border-b border-gray-200 px-6 py-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-4">
+                        <button class="lg:hidden text-gray-600 hover:text-gray-900">
+                            <i class="fas fa-bars text-xl"></i>
+                        </button>
+                        <h2 class="text-2xl font-bold text-gray-900" data-bind="currentPageTitle">Dashboard Overview</h2>
+                    </div>
+                    
+                    <div class="flex items-center space-x-4">
+                        <!-- Notification Bell -->
+                        <div class="relative">
+                            <button class="relative p-2 text-gray-600 hover:text-gray-900 transition-colors" data-event="click:toggleNotifications">
+                                <i class="fas fa-bell text-xl"></i>
+                                <span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center" data-bind="totalNotifications">5</span>
+                            </button>
+                            
+                            <!-- @COMPONENT: NotificationDropdown [notification panel] -->
+                            <div class="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border border-gray-200 z-50 hidden" data-mock="true">
+                                <div class="p-4 border-b border-gray-200">
+                                    <h3 class="font-semibold text-gray-900">Notifications</h3>
+                                </div>
+                                <div class="max-h-64 overflow-y-auto">
+                                    <!-- @MAP: notifications.map(notification => ( -->
+                                    <div class="p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer">
+                                        <div class="flex items-start space-x-3">
+                                            <div class="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                                                <i class="fas fa-user-plus text-blue-600 text-sm"></i>
+                                            </div>
+                                            <div class="flex-1">
+                                                <p class="text-sm font-medium text-gray-900" data-mock="true">New user joined</p>
+                                                <p class="text-xs text-gray-600" data-mock="true">@john_doe joined via invite link</p>
+                                                <p class="text-xs text-gray-400 mt-1" data-mock="true">2 minutes ago</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- @END_MAP )) -->
+                                </div>
+                            </div>
+                            <!-- @END_COMPONENT: NotificationDropdown -->
+                        </div>
+                        
+                        <!-- Admin Profile -->
+                        <div class="flex items-center space-x-3">
+                            <!-- Profile picture placeholder from Unsplash - Professional business person headshot -->
+                            <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=80&h=80" alt="Admin Profile" class="w-8 h-8 rounded-full object-cover" data-mock="true" />
+                            <span class="text-sm font-medium text-gray-900" data-bind="adminName" data-mock="true">Admin User</span>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            <!-- @END_COMPONENT: TopBar -->
+
+            <!-- @COMPONENT: DashboardContent [main dashboard view] -->
+            <main class="flex-1 overflow-auto p-6" id="dashboard-content">
+                
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">Today's Joins</p>
+                                <p class="text-3xl font-bold text-gray-900" data-bind="todayJoins" data-mock="true">24</p>
+                            </div>
+                            <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-user-plus text-green-600 text-xl"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center">
+                            <span class="text-green-600 text-sm font-medium">+12%</span>
+                            <span class="text-gray-600 text-sm ml-2">from yesterday</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">This Week</p>
+                                <p class="text-3xl font-bold text-gray-900" data-bind="weeklyJoins" data-mock="true">156</p>
+                            </div>
+                            <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-chart-line text-blue-600 text-xl"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center">
+                            <span class="text-blue-600 text-sm font-medium">+8%</span>
+                            <span class="text-gray-600 text-sm ml-2">from last week</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">Total Users</p>
+                                <p class="text-3xl font-bold text-gray-900" data-bind="totalUsers" data-mock="true">2,847</p>
+                            </div>
+                            <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-users text-purple-600 text-xl"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center">
+                            <span class="text-purple-600 text-sm font-medium">+23%</span>
+                            <span class="text-gray-600 text-sm ml-2">from last month</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">Online Now</p>
+                                <p class="text-3xl font-bold text-gray-900" data-bind="onlineUsers" data-mock="true">342</p>
+                            </div>
+                            <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
+                                <i class="fas fa-circle text-online-green text-xl"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center">
+                            <span class="text-green-600 text-sm font-medium">Live</span>
+                            <span class="text-gray-600 text-sm ml-2">real-time data</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Activity -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Recent User Activity</h3>
+                        <div class="space-y-4">
+                            <!-- @MAP: recentActivity.map(activity => ( -->
+                            <div class="flex items-center space-x-3" data-mock="true">
+                                <div class="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center">
+                                    <i class="fas fa-user text-gray-600"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-sm font-medium text-gray-900">@username_here joined</p>
+                                    <p class="text-xs text-gray-600">via invite link #INV123</p>
+                                </div>
+                                <span class="text-xs text-gray-400">2m ago</span>
+                            </div>
+                            <!-- @END_MAP )) -->
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
+                        <div class="space-y-3">
+                            <button class="w-full bg-messenger-blue text-white px-4 py-3 rounded-lg hover:bg-blue-600 transition-colors font-medium" data-event="click:createInviteLink">
+                                <i class="fas fa-plus mr-2"></i>Create New Invite Link
+                            </button>
+                            <button class="w-full bg-gray-100 text-gray-700 px-4 py-3 rounded-lg hover:bg-gray-200 transition-colors font-medium" data-event="click:broadcastMessage">
+                                <i class="fas fa-bullhorn mr-2"></i>Broadcast Message
+                            </button>
+                            <button class="w-full bg-gray-100 text-gray-700 px-4 py-3 rounded-lg hover:bg-gray-200 transition-colors font-medium" data-event="click:exportData">
+                                <i class="fas fa-download mr-2"></i>Export User Data
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            <!-- @END_COMPONENT: DashboardContent -->
+
+            <!-- @COMPONENT: MessengerContent [Facebook-like messenger interface] -->
+            <main class="flex-1 overflow-hidden hidden" id="messenger-content">
+                <div class="flex h-full">
+                    
+                    <!-- Chat List Sidebar -->
+                    <div class="w-80 bg-white border-r border-gray-200 flex flex-col">
+                        <div class="p-4 border-b border-gray-200">
+                            <div class="flex items-center justify-between mb-4">
+                                <h2 class="text-xl font-bold text-gray-900">Chats</h2>
+                                <button class="p-2 text-gray-600 hover:bg-gray-100 rounded-full" data-event="click:newChat">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                            </div>
+                            <div class="relative">
+                                <input type="text" placeholder="Search conversations..." class="w-full bg-gray-100 rounded-full px-4 py-2 pl-10 text-sm focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="input:searchChats" />
+                                <i class="fas fa-search absolute left-3 top-2.5 text-gray-400 text-sm"></i>
+                            </div>
+                        </div>
+                        
+                        <div class="flex-1 overflow-y-auto">
+                            <!-- @MAP: chatList.map(chat => ( -->
+                            <div class="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100" data-event="click:openChat" data-mock="true">
+                                <div class="flex items-center space-x-3">
+                                    <div class="relative">
+                                        <div class="w-12 h-12 bg-gray-300 rounded-full flex items-center justify-center">
+                                            <i class="fas fa-user text-gray-600"></i>
+                                        </div>
+                                        <div class="absolute bottom-0 right-0 w-3 h-3 bg-online-green rounded-full border-2 border-white"></div>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex items-center justify-between">
+                                            <p class="text-sm font-semibold text-gray-900 truncate">John Doe</p>
+                                            <span class="text-xs text-gray-500">2m</span>
+                                        </div>
+                                        <p class="text-sm text-gray-600 truncate">Hey, how can I get help with...</p>
+                                        <div class="flex items-center justify-between mt-1">
+                                            <span class="text-xs text-gray-400">@john_doe</span>
+                                            <span class="bg-messenger-blue text-white text-xs px-2 py-1 rounded-full">3</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- @END_MAP )) -->
+                        </div>
+                    </div>
+
+                    <!-- Chat Area -->
+                    <div class="flex-1 flex flex-col">
+                        <!-- Chat Header -->
+                        <div class="bg-white border-b border-gray-200 p-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <div class="relative">
+                                        <div class="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center">
+                                            <i class="fas fa-user text-gray-600"></i>
+                                        </div>
+                                        <div class="absolute bottom-0 right-0 w-3 h-3 bg-online-green rounded-full border-2 border-white"></div>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-semibold text-gray-900" data-bind="activeChatUser.name" data-mock="true">John Doe</h3>
+                                        <p class="text-sm text-gray-600" data-bind="activeChatUser.status" data-mock="true">Active now</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <button class="p-2 text-gray-600 hover:bg-gray-100 rounded-full" data-event="click:callUser">
+                                        <i class="fas fa-phone"></i>
+                                    </button>
+                                    <button class="p-2 text-gray-600 hover:bg-gray-100 rounded-full" data-event="click:videoCall">
+                                        <i class="fas fa-video"></i>
+                                    </button>
+                                    <button class="p-2 text-gray-600 hover:bg-gray-100 rounded-full" data-event="click:chatInfo">
+                                        <i class="fas fa-info-circle"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Messages Area -->
+                        <div class="flex-1 overflow-y-auto p-4 bg-chat-bg">
+                            <div class="space-y-4">
+                                <!-- @MAP: messages.map(message => ( -->
+                                
+                                <!-- Incoming Message -->
+                                <div class="flex items-start space-x-2" data-mock="true">
+                                    <div class="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center flex-shrink-0">
+                                        <i class="fas fa-user text-gray-600 text-xs"></i>
+                                    </div>
+                                    <div class="max-w-xs lg:max-w-md">
+                                        <div class="bg-white rounded-2xl px-4 py-2 shadow-sm">
+                                            <p class="text-sm text-gray-900">Hello! I need help with setting up my account. Can you assist me?</p>
+                                        </div>
+                                        <span class="text-xs text-gray-500 ml-4 mt-1 block">2:45 PM</span>
+                                    </div>
+                                </div>
+
+                                <!-- Outgoing Message -->
+                                <div class="flex items-start space-x-2 justify-end" data-mock="true">
+                                    <div class="max-w-xs lg:max-w-md">
+                                        <div class="bg-messenger-blue rounded-2xl px-4 py-2 shadow-sm">
+                                            <p class="text-sm text-white">Of course! I'd be happy to help you with your account setup. What specific issues are you experiencing?</p>
+                                        </div>
+                                        <span class="text-xs text-gray-500 mr-4 mt-1 block text-right">2:46 PM</span>
+                                    </div>
+                                </div>
+
+                                <!-- Media Message -->
+                                <div class="flex items-start space-x-2" data-mock="true">
+                                    <div class="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center flex-shrink-0">
+                                        <i class="fas fa-user text-gray-600 text-xs"></i>
+                                    </div>
+                                    <div class="max-w-xs lg:max-w-md">
+                                        <div class="bg-white rounded-2xl p-2 shadow-sm">
+                                            <!-- Screenshot of a mobile app interface showing account settings -->
+                                            <img src="https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=300&h=200" alt="Screenshot" class="rounded-xl w-full h-auto" data-mock-image="true" />
+                                            <p class="text-sm text-gray-900 mt-2">Here's the error I'm getting</p>
+                                        </div>
+                                        <span class="text-xs text-gray-500 ml-4 mt-1 block">2:47 PM</span>
+                                    </div>
+                                </div>
+                                
+                                <!-- @END_MAP )) -->
+                            </div>
+                        </div>
+
+                        <!-- Message Input -->
+                        <div class="bg-white border-t border-gray-200 p-4">
+                            <div class="flex items-center space-x-3">
+                                <button class="p-2 text-gray-600 hover:bg-gray-100 rounded-full" data-event="click:attachFile">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                                <button class="p-2 text-gray-600 hover:bg-gray-100 rounded-full" data-event="click:attachImage">
+                                    <i class="fas fa-image"></i>
+                                </button>
+                                <button class="p-2 text-gray-600 hover:bg-gray-100 rounded-full" data-event="click:attachGif">
+                                    <i class="fas fa-gif text-lg"></i>
+                                </button>
+                                
+                                <div class="flex-1 relative">
+                                    <input type="text" placeholder="Type a message..." class="w-full bg-gray-100 rounded-full px-4 py-2 pr-20 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="keypress:sendMessage" />
+                                    <div class="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center space-x-1">
+                                        <button class="p-1 text-gray-600 hover:text-messenger-blue" data-event="click:addEmoji">
+                                            <i class="fas fa-smile"></i>
+                                        </button>
+                                        <button class="p-1 text-gray-600 hover:text-messenger-blue" data-event="click:recordVoice">
+                                            <i class="fas fa-microphone"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <button class="p-2 bg-messenger-blue text-white rounded-full hover:bg-blue-600 transition-colors" data-event="click:sendMessage">
+                                    <i class="fas fa-paper-plane"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            <!-- @END_COMPONENT: MessengerContent -->
+
+            <!-- @COMPONENT: UsersContent [user management interface] -->
+            <main class="flex-1 overflow-auto p-6 hidden" id="users-content">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+                    <div class="p-6 border-b border-gray-200">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-xl font-bold text-gray-900">User Management</h2>
+                            <div class="flex items-center space-x-3">
+                                <div class="relative">
+                                    <input type="text" placeholder="Search users..." class="bg-gray-100 rounded-lg px-4 py-2 pl-10 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="input:searchUsers" />
+                                    <i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i>
+                                </div>
+                                <button class="bg-messenger-blue text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors" data-event="click:exportUsers">
+                                    <i class="fas fa-download mr-2"></i>Export
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Telegram ID</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Join Date</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Invite Link</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                <!-- @MAP: users.map(user => ( -->
+                                <tr class="hover:bg-gray-50" data-mock="true">
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="flex items-center">
+                                            <div class="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center">
+                                                <i class="fas fa-user text-gray-600"></i>
+                                            </div>
+                                            <div class="ml-4">
+                                                <div class="text-sm font-medium text-gray-900">John Doe</div>
+                                                <div class="text-sm text-gray-500">@john_doe</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">123456789</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Dec 15, 2023</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">#INV123ABC</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                            <div class="w-2 h-2 bg-green-400 rounded-full mr-1"></div>
+                                            Online
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                                        <button class="text-messenger-blue hover:text-blue-600" data-event="click:messageUser" title="Send Message">
+                                            <i class="fas fa-comment"></i>
+                                        </button>
+                                        <button class="text-gray-600 hover:text-gray-900" data-event="click:viewUser" title="View Details">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        <button class="text-red-600 hover:text-red-800" data-event="click:blockUser" title="Block User">
+                                            <i class="fas fa-ban"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                                <!-- @END_MAP )) -->
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Pagination -->
+                    <div class="bg-white px-6 py-3 border-t border-gray-200">
+                        <div class="flex items-center justify-between">
+                            <div class="text-sm text-gray-700">
+                                Showing <span class="font-medium">1</span> to <span class="font-medium">10</span> of <span class="font-medium">2,847</span> results
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <button class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200" data-event="click:prevPage">Previous</button>
+                                <button class="px-3 py-1 text-sm bg-messenger-blue text-white rounded-md">1</button>
+                                <button class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200">2</button>
+                                <button class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200">3</button>
+                                <button class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200" data-event="click:nextPage">Next</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            <!-- @END_COMPONENT: UsersContent -->
+
+            <!-- @COMPONENT: InviteLinksContent [invite link management] -->
+            <main class="flex-1 overflow-auto p-6 hidden" id="invite-links-content">
+                <div class="space-y-6">
+                    <!-- Create New Link Card -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <h2 class="text-xl font-bold text-gray-900 mb-4">Create New Invite Link</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Bot Token</label>
+                                <input type="password" placeholder="Enter your Telegram bot token" class="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="input:setBotToken" />
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Link Label</label>
+                                <input type="text" placeholder="e.g., Marketing Campaign 1" class="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="input:setLinkLabel" />
+                            </div>
+                        </div>
+                        <button class="mt-4 bg-messenger-blue text-white px-6 py-2 rounded-lg hover:bg-blue-600 transition-colors" data-event="click:generateInviteLink">
+                            <i class="fas fa-plus mr-2"></i>Generate Unique Link
+                        </button>
+                    </div>
+
+                    <!-- Existing Links -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200">
+                        <div class="p-6 border-b border-gray-200">
+                            <h3 class="text-lg font-semibold text-gray-900">Active Invite Links</h3>
+                        </div>
+                        <div class="p-6">
+                            <div class="space-y-4">
+                                <!-- @MAP: inviteLinks.map(link => ( -->
+                                <div class="border border-gray-200 rounded-lg p-4" data-mock="true">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex-1">
+                                            <h4 class="font-medium text-gray-900">Marketing Campaign 1</h4>
+                                            <p class="text-sm text-gray-600 mt-1">Created on Dec 15, 2023</p>
+                                            <div class="mt-2 flex items-center space-x-4 text-sm text-gray-500">
+                                                <span><i class="fas fa-users mr-1"></i>47 users joined</span>
+                                                <span><i class="fas fa-click mr-1"></i>156 clicks</span>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center space-x-2">
+                                            <button class="text-messenger-blue hover:text-blue-600" data-event="click:copyLink" title="Copy Link">
+                                                <i class="fas fa-copy"></i>
+                                            </button>
+                                            <button class="text-gray-600 hover:text-gray-900" data-event="click:viewStats" title="View Statistics">
+                                                <i class="fas fa-chart-bar"></i>
+                                            </button>
+                                            <button class="text-red-600 hover:text-red-800" data-event="click:deleteLink" title="Delete Link">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="mt-3 p-3 bg-gray-50 rounded-lg">
+                                        <div class="flex items-center justify-between">
+                                            <code class="text-sm text-gray-800 font-mono">https://t.me/yourbot?start=INV123ABC</code>
+                                            <button class="text-messenger-blue hover:text-blue-600 text-sm font-medium" data-event="click:copyToClipboard">Copy</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- @END_MAP )) -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            <!-- @END_COMPONENT: InviteLinksContent -->
+
+            <!-- @COMPONENT: BotConfigContent [bot configuration panel] -->
+            <main class="flex-1 overflow-auto p-6 hidden" id="bot-config-content">
+                <div class="max-w-4xl mx-auto space-y-6">
+                    
+                    <!-- Bot Settings -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <h2 class="text-xl font-bold text-gray-900 mb-6">Bot Configuration</h2>
+                        
+                        <div class="space-y-6">
+                            <!-- Bot Token -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    Bot Token <span class="text-red-500">*</span>
+                                </label>
+                                <div class="flex space-x-3">
+                                    <input type="password" placeholder="Enter your Telegram bot token" class="flex-1 border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="input:setBotToken" />
+                                    <button class="bg-messenger-blue text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors" data-event="click:testConnection">
+                                        Test Connection
+                                    </button>
+                                </div>
+                                <p class="text-sm text-gray-500 mt-1">Get your bot token from @BotFather on Telegram</p>
+                            </div>
+
+                            <!-- Welcome Message -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Welcome Message</label>
+                                <textarea rows="4" placeholder="Enter the welcome message that users will receive when they start the bot..." class="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="input:setWelcomeMessage" data-mock="true">🎉 Welcome to our bot! 
+
+I'm here to help you with any questions or support you might need. Feel free to send me a message anytime!
+
+Type /help to see available commands.</textarea>
+                            </div>
+
+                            <!-- Bot Commands -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Bot Commands</label>
+                                <div class="space-y-3">
+                                    <div class="flex space-x-3">
+                                        <input type="text" placeholder="Command (e.g., help)" class="flex-1 border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-mock="true" />
+                                        <input type="text" placeholder="Description" class="flex-1 border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-mock="true" />
+                                        <button class="text-red-600 hover:text-red-800 p-2" data-event="click:removeCommand">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                    <button class="text-messenger-blue hover:text-blue-600 text-sm font-medium" data-event="click:addCommand">
+                                        <i class="fas fa-plus mr-1"></i>Add Command
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Auto Response Settings -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Auto Response</label>
+                                <div class="space-y-4">
+                                    <div class="flex items-center space-x-3">
+                                        <input type="checkbox" id="enable-auto-response" class="rounded border-gray-300 text-messenger-blue focus:ring-messenger-blue" data-event="change:toggleAutoResponse" />
+                                        <label for="enable-auto-response" class="text-sm text-gray-700">Enable auto response for new messages</label>
+                                    </div>
+                                    <textarea rows="3" placeholder="Auto response message..." class="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-messenger-blue" data-event="input:setAutoResponse" data-mock="true">Thank you for your message! I've received it and will get back to you soon.</textarea>
+                                </div>
+                            </div>
+
+                            <!-- Notification Settings -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-3">Notification Settings</label>
+                                <div class="space-y-3">
+                                    <div class="flex items-center space-x-3">
+                                        <input type="checkbox" id="notify-new-users" class="rounded border-gray-300 text-messenger-blue focus:ring-messenger-blue" checked data-event="change:toggleNewUserNotifications" />
+                                        <label for="notify-new-users" class="text-sm text-gray-700">Notify on new user joins</label>
+                                    </div>
+                                    <div class="flex items-center space-x-3">
+                                        <input type="checkbox" id="notify-new-messages" class="rounded border-gray-300 text-messenger-blue focus:ring-messenger-blue" checked data-event="change:toggleMessageNotifications" />
+                                        <label for="notify-new-messages" class="text-sm text-gray-700">Notify on new messages</label>
+                                    </div>
+                                    <div class="flex items-center space-x-3">
+                                        <input type="checkbox" id="sound-notifications" class="rounded border-gray-300 text-messenger-blue focus:ring-messenger-blue" checked data-event="change:toggleSoundNotifications" />
+                                        <label for="sound-notifications" class="text-sm text-gray-700">Enable sound notifications</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Save Button -->
+                            <div class="flex justify-end space-x-3 pt-6 border-t border-gray-200">
+                                <button class="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors" data-event="click:resetConfig">
+                                    Reset
+                                </button>
+                                <button class="px-6 py-2 bg-messenger-blue text-white rounded-lg hover:bg-blue-600 transition-colors" data-event="click:saveConfig">
+                                    Save Configuration
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            <!-- @END_COMPONENT: BotConfigContent -->
+
+        </div>
+        <!-- @END_COMPONENT: MainContent -->
+
+        <!-- @COMPONENT: IncomingMessagePopup [Facebook-style message popup] -->
+        <div class="fixed bottom-4 right-4 w-80 bg-white rounded-lg shadow-lg border border-gray-200 hidden z-50" id="message-popup" data-mock="true">
+            <div class="p-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center">
+                            <i class="fas fa-user text-gray-600 text-sm"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-medium text-gray-900">John Doe</h4>
+                            <p class="text-xs text-gray-500">@john_doe</p>
+                        </div>
+                    </div>
+                    <button class="text-gray-400 hover:text-gray-600" data-event="click:closePopup">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="p-4">
+                <div class="bg-gray-100 rounded-lg p-3">
+                    <p class="text-sm text-gray-900">New message received!</p>
+                </div>
+                <div class="mt-3 flex space-x-2">
+                    <button class="flex-1 bg-messenger-blue text-white text-sm py-2 rounded-md hover:bg-blue-600 transition-colors" data-event="click:openChat">
+                        Reply
+                    </button>
+                    <button class="px-4 py-2 text-gray-600 text-sm hover:bg-gray-100 rounded-md transition-colors" data-event="click:markAsRead">
+                        Mark as Read
+                    </button>
+                </div>
+            </div>
+        </div>
+        <!-- @END_COMPONENT: IncomingMessagePopup -->
+
+    </div>
+    <!-- @END_COMPONENT: AdminLayout -->
+
+    <script>
+        (function() {
+            // Tab switching functionality
+            const tabs = document.querySelectorAll('[data-tab]');
+            const contents = document.querySelectorAll('main[id$="-content"]');
+            
+            function switchTab(targetTab) {
+                // Update active tab in sidebar
+                tabs.forEach(tab => {
+                    if (tab.dataset.tab === targetTab) {
+                        tab.className = 'flex items-center space-x-3 px-4 py-3 text-messenger-blue bg-blue-50 rounded-lg transition-colors';
+                    } else {
+                        tab.className = 'flex items-center space-x-3 px-4 py-3 text-gray-600 hover:text-messenger-blue hover:bg-gray-50 rounded-lg transition-colors';
+                    }
+                });
+                
+                // Update content visibility
+                contents.forEach(content => {
+                    if (content.id === targetTab + '-content') {
+                        content.classList.remove('hidden');
+                    } else {
+                        content.classList.add('hidden');
+                    }
+                });
+                
+                // Update page title
+                const titleMap = {
+                    'dashboard': 'Dashboard Overview',
+                    'users': 'User Management', 
+                    'messenger': 'Messenger',
+                    'invite-links': 'Invite Links',
+                    'bot-config': 'Bot Configuration'
+                };
+                
+                const titleElement = document.querySelector('[data-bind="currentPageTitle"]');
+                if (titleElement && titleMap[targetTab]) {
+                    titleElement.textContent = titleMap[targetTab];
+                }
+            }
+            
+            // Add click event listeners to tabs
+            tabs.forEach(tab => {
+                tab.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    switchTab(tab.dataset.tab);
+                });
+            });
+            
+            // Notification dropdown toggle
+            const notificationButton = document.querySelector('[data-event="click:toggleNotifications"]');
+            const notificationDropdown = document.querySelector('.absolute.right-0.mt-2.w-80');
+            
+            if (notificationButton && notificationDropdown) {
+                notificationButton.addEventListener('click', () => {
+                    notificationDropdown.classList.toggle('hidden');
+                });
+            }
+            
+            // Simple demonstration of sound notification
+            function playNotificationSound() {
+                // TODO: Implement actual sound notification using Web Audio API
+                console.log('🔔 Notification sound would play here');
+            }
+            
+            // Simulate real-time updates (for demo purposes)
+            setInterval(() => {
+                // TODO: Implement real-time websocket connection for live updates
+                // This would handle new users, messages, and other real-time data
+            }, 5000);
+            
+            // Message popup demo
+            const messagePopup = document.getElementById('message-popup');
+            if (messagePopup) {
+                // Show popup for demo (in real app, this would be triggered by websocket)
+                setTimeout(() => {
+                    messagePopup.classList.remove('hidden');
+                    playNotificationSound();
+                }, 3000);
+                
+                // Close popup functionality
+                const closeButton = messagePopup.querySelector('[data-event="click:closePopup"]');
+                if (closeButton) {
+                    closeButton.addEventListener('click', () => {
+                        messagePopup.classList.add('hidden');
+                    });
+                }
+            }
+            
+        })();
+    </script>
+</body>
+</html>

@@ -13,13 +13,59 @@ export function useNotifications() {
   const [popupData, setPopupData] = useState<PopupData | null>(null);
   const previousUnreadCount = useRef<number>(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [audioContextReady, setAudioContextReady] = useState(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
 
   // Initialize audio for notifications
   useEffect(() => {
-    // Create a notification sound using Web Audio API or a simple audio element
+    // Create a notification sound using Web Audio API
     audioRef.current = new Audio();
-    // You could use a notification sound URL here
-    // audioRef.current.src = '/notification-sound.mp3';
+    
+    // Check if user has enabled sound notifications
+    const checkSoundSettings = async () => {
+      try {
+        const response = await fetch('/api/bot-config');
+        if (response.ok) {
+          const config = await response.json();
+          setSoundEnabled(config.soundNotifications ?? true);
+        } else {
+          // Fallback to default settings if endpoint fails
+          console.log('Bot config endpoint failed, using default sound settings');
+          setSoundEnabled(true);
+        }
+      } catch (error) {
+        console.log('Could not fetch sound settings, defaulting to enabled');
+        setSoundEnabled(true);
+      }
+    };
+    
+    checkSoundSettings();
+
+    // Initialize audio context on first user interaction
+    const initAudioContext = () => {
+      if (!audioContextRef.current) {
+        try {
+          audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+          setAudioContextReady(true);
+          console.log('Audio context initialized successfully');
+        } catch (error) {
+          console.log('Audio context initialization failed:', error);
+        }
+      }
+    };
+
+    // Listen for user interactions to initialize audio
+    const userInteractionEvents = ['click', 'touchstart', 'keydown', 'scroll'];
+    userInteractionEvents.forEach(event => {
+      document.addEventListener(event, initAudioContext, { once: true });
+    });
+
+    return () => {
+      userInteractionEvents.forEach(event => {
+        document.removeEventListener(event, initAudioContext);
+      });
+    };
   }, []);
 
   const { data: stats } = useQuery<StatsResponse>({
@@ -33,40 +79,48 @@ export function useNotifications() {
   });
 
   const playNotificationSound = () => {
-    // Play notification sound
-    if (audioRef.current) {
-      audioRef.current.play().catch(() => {
-        // Fallback: console notification sound
-        console.log('🔔 Notification!');
-      });
-    } else {
-      // Simple beep alternative using Web Audio API
-      try {
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const oscillator = audioContext.createOscillator();
-        const gainNode = audioContext.createGain();
+    if (!soundEnabled) return;
+    
+    // Play notification sound using Web Audio API for better compatibility
+    try {
+      if (audioContextRef.current && audioContextReady) {
+        const oscillator = audioContextRef.current.createOscillator();
+        const gainNode = audioContextRef.current.createGain();
         
         oscillator.connect(gainNode);
-        gainNode.connect(audioContext.destination);
+        gainNode.connect(audioContextRef.current.destination);
         
+        // Create a pleasant notification sound
         oscillator.frequency.value = 800;
         oscillator.type = 'sine';
         
-        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+        gainNode.gain.setValueAtTime(0.3, audioContextRef.current.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContextRef.current.currentTime + 0.5);
         
-        oscillator.start(audioContext.currentTime);
-        oscillator.stop(audioContext.currentTime + 0.5);
-      } catch (error) {
-        console.log('🔔 Notification sound!');
+        oscillator.start(audioContextRef.current.currentTime);
+        oscillator.stop(audioContextRef.current.currentTime + 0.5);
+        
+        console.log('🔔 Notification sound played!');
+      } else {
+        // Fallback: console notification if audio context not ready
+        console.log('🔔 Notification! (Audio context not ready yet)');
       }
+    } catch (error) {
+      // Fallback: console notification
+      console.log('🔔 Notification! (Sound not available)');
     }
   };
 
   // Check for new messages and show popup
   useEffect(() => {
     if (stats && stats.unreadMessages && stats.unreadMessages > previousUnreadCount.current) {
+      const newMessageCount = stats.unreadMessages - previousUnreadCount.current;
       previousUnreadCount.current = stats.unreadMessages;
+      
+      // Play sound for each new message
+      for (let i = 0; i < newMessageCount; i++) {
+        setTimeout(() => playNotificationSound(), i * 200); // Stagger sounds
+      }
       
       // Check if there's a recent message to show in popup
       if (recentActivity && recentActivity.length > 0) {
@@ -87,7 +141,6 @@ export function useNotifications() {
             message: latestMessage.data
           });
           setShowPopup(true);
-          playNotificationSound();
           
           // Auto-hide popup after 10 seconds
           setTimeout(() => {
@@ -111,10 +164,16 @@ export function useNotifications() {
     setPopupData(null);
   };
 
+  const toggleSound = () => {
+    setSoundEnabled(!soundEnabled);
+  };
+
   return {
     showPopup,
     popupData,
     hidePopup,
-    playNotificationSound
+    playNotificationSound,
+    soundEnabled,
+    toggleSound
   };
 }

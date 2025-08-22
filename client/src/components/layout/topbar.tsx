@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Bell, BellOff } from "lucide-react";
 import type { StatsResponse, RecentActivity } from "@shared/api-types";
 
 interface TopBarProps {
   activeTab: string;
   onNavigateToMessenger?: (telegramId?: string) => void;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
 }
 
-export default function TopBar({ activeTab, onNavigateToMessenger }: TopBarProps) {
+export default function TopBar({ activeTab, onNavigateToMessenger, soundEnabled = true, onToggleSound }: TopBarProps) {
   const [showNotifications, setShowNotifications] = useState(false);
 
   const { data: stats } = useQuery<StatsResponse>({
@@ -46,6 +49,34 @@ export default function TopBar({ activeTab, onNavigateToMessenger }: TopBarProps
         </div>
         
         <div className="flex items-center space-x-4">
+          {/* Audio Initialization Button */}
+          <button 
+            className="p-2 text-gray-600 hover:text-gray-900 transition-colors"
+            onClick={() => {
+              // Trigger audio context initialization
+              const event = new Event('click');
+              document.dispatchEvent(event);
+            }}
+            title="Initialize audio for notifications"
+            data-testid="button-audio-init"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+          </button>
+          
+          {/* Sound Toggle */}
+          {onToggleSound && (
+            <button 
+              className="p-2 text-gray-600 hover:text-gray-900 transition-colors"
+              onClick={onToggleSound}
+              title={soundEnabled ? "Disable notification sounds" : "Enable notification sounds"}
+              data-testid="button-sound-toggle"
+            >
+              {soundEnabled ? <Bell className="w-5 h-5" /> : <BellOff className="w-5 h-5" />}
+            </button>
+          )}
+          
           {/* Notification Bell */}
           <div className="relative">
             <button 

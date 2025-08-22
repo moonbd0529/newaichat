@@ -16,6 +16,11 @@ export default function LinkGenerator() {
     queryKey: ['/api/invite-links']
   });
 
+  const { data: botUsernameData } = useQuery<{ username: string }>({
+    queryKey: ['/api/bot-username'],
+    retry: false
+  });
+
   const createLinkMutation = useMutation({
     mutationFn: async (data: { botToken: string; label: string }) => {
       const response = await fetch('/api/invite-links', {
@@ -23,11 +28,15 @@ export default function LinkGenerator() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
       });
-      if (!response.ok) throw new Error('Failed to create invite link');
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to create invite link' }));
+        throw new Error(errorData.message || 'Failed to create invite link');
+      }
       return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/invite-links'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/bot-username'] });
       setBotToken("");
       setLinkLabel("");
       toast({
@@ -35,10 +44,10 @@ export default function LinkGenerator() {
         description: "Invite link created successfully!"
       });
     },
-    onError: () => {
+    onError: (error: Error) => {
       toast({
         title: "Error",
-        description: "Failed to create invite link",
+        description: error.message || "Failed to create invite link",
         variant: "destructive"
       });
     }
@@ -80,7 +89,18 @@ export default function LinkGenerator() {
   };
 
   const generateTelegramUrl = (linkCode: string) => {
-    return `https://t.me/YOUR_BOT_USERNAME?start=${linkCode}`;
+    const botUsername = botUsernameData?.username;
+    if (!botUsername) {
+      return `https://t.me/YOUR_BOT_USERNAME?start=${linkCode}`;
+    }
+    return `https://t.me/${botUsername}?start=${linkCode}`;
+  };
+
+  const getBotUsernameStatus = () => {
+    if (botUsernameData?.username) {
+      return { status: 'success', text: `@${botUsernameData.username}` };
+    }
+    return { status: 'loading', text: 'Fetching bot username...' };
   };
 
   return (
@@ -89,7 +109,41 @@ export default function LinkGenerator() {
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <h2 className="text-xl font-bold text-gray-900 mb-4">Create New Invite Link</h2>
         
+        {/* Bot Status Indicator */}
+        <div className="mb-4 p-3 bg-gray-50 rounded-lg">
+          <div className="flex items-center space-x-2">
+            <span className="text-sm font-medium text-gray-700">Bot Status:</span>
+            {getBotUsernameStatus().status === 'success' ? (
+              <span className="text-sm text-green-600 font-medium">
+                ✅ {getBotUsernameStatus().text}
+              </span>
+            ) : (
+              <span className="text-sm text-yellow-600 font-medium">
+                ⏳ {getBotUsernameStatus().text}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            {getBotUsernameStatus().status === 'success' 
+              ? 'Bot is configured and ready. Invite links will use the correct bot username.'
+              : 'Bot username will be fetched automatically when you create an invite link with a valid token.'
+            }
+          </p>
+        </div>
+        
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+            <p className="text-sm text-blue-800">
+              <strong>💡 Tip:</strong> When you create an invite link with a valid bot token, the system will automatically:
+            </p>
+            <ul className="text-sm text-blue-700 mt-1 ml-4 list-disc">
+              <li>Validate your bot token</li>
+              <li>Initialize the bot connection</li>
+              <li>Fetch the bot username</li>
+              <li>Generate proper Telegram invite URLs</li>
+            </ul>
+          </div>
+          
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label htmlFor="botToken" className="block text-sm font-medium text-gray-700 mb-2">
@@ -98,13 +152,13 @@ export default function LinkGenerator() {
               <Input
                 id="botToken"
                 type="password"
-                placeholder="Enter your Telegram bot token"
+                placeholder="1234567890:ABCDEF123456789..."
                 value={botToken}
                 onChange={(e) => setBotToken(e.target.value)}
                 required
                 data-testid="input-bot-token"
               />
-              <p className="text-xs text-gray-500 mt-1">Get this from @BotFather on Telegram</p>
+              <p className="text-xs text-gray-500 mt-1">Get this from @BotFather on Telegram. Format: 123456789:ABC-DEF1234...</p>
             </div>
             
             <div>
@@ -205,9 +259,16 @@ export default function LinkGenerator() {
                       
                       <div className="mt-3 p-3 bg-gray-50 rounded-lg">
                         <div className="flex items-center justify-between">
-                          <code className="text-sm text-gray-800 font-mono break-all" data-testid={`text-link-url-${link.id}`}>
-                            {generateTelegramUrl(link.linkCode)}
-                          </code>
+                          <div className="flex-1">
+                            <code className="text-sm text-gray-800 font-mono break-all" data-testid={`text-link-url-${link.id}`}>
+                              {generateTelegramUrl(link.linkCode)}
+                            </code>
+                            {!botUsernameData?.username && (
+                              <p className="text-xs text-yellow-600 mt-1">
+                                ⚠️ Bot username not available. Create a link with a valid bot token to get the correct URL.
+                              </p>
+                            )}
+                          </div>
                           <Button 
                             variant="outline"
                             size="sm"

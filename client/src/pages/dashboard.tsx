@@ -22,7 +22,7 @@ export default function Dashboard() {
   useWebSocket();
   
   // Initialize notifications
-  const { showPopup, hidePopup, popupData } = useNotifications();
+  const { showPopup, hidePopup, popupData, soundEnabled, toggleSound } = useNotifications();
 
   const renderMainContent = () => {
     switch (activeTab) {
@@ -116,6 +116,8 @@ export default function Dashboard() {
             }
             setActiveTab('messenger');
           }}
+          soundEnabled={soundEnabled}
+          onToggleSound={toggleSound}
         />
         {renderMainContent()}
       </div>
@@ -130,6 +132,8 @@ export default function Dashboard() {
             setActiveTab('messenger');
             hidePopup();
           }}
+          soundEnabled={soundEnabled}
+          onToggleSound={toggleSound}
         />
       )}
     </div>
